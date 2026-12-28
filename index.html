@@ -29,16 +29,31 @@ html, body { height: 100%; overflow: hidden; background: #0e0b08; color: #f6ead2
 #kazalec { position: absolute; top: 140px; bottom: 0; width: 6px; margin-left: -3px; background: #f2a43a; border-radius: 3px;
   box-shadow: 0 0 26px 3px rgba(242, 164, 58, .6); -webkit-transition: left .9s ease; transition: left .9s ease; }
 
-#ura { position: absolute; right: 96px; top: 262px; width: 420px; text-align: right; }
+#ura { position: absolute; right: 96px; top: 226px; width: 420px; text-align: right; }
 #ura b { display: block; font-weight: 400; font-size: 92px; line-height: 100px; color: #f2a43a; }
 #ura span { font-size: 38px; color: #b5a588; }
 
-#ime { position: absolute; left: 96px; top: 300px; width: 1300px; font-size: 136px; line-height: 160px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#kraj { position: absolute; left: 102px; top: 468px; font-size: 48px; line-height: 60px; color: #b5a588; }
-#stanje { position: absolute; left: 102px; top: 572px; height: 48px; line-height: 48px; font-size: 36px; color: #b5a588; }
+#ime { position: absolute; left: 96px; top: 214px; width: 1300px; font-size: 112px; line-height: 134px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#vrstica { position: absolute; left: 102px; top: 350px; width: 1300px; height: 52px; overflow: hidden; white-space: nowrap; font-size: 36px; line-height: 52px; color: #b5a588; }
+#stanje { margin-left: 44px; }
 #lucka { display: inline-block; width: 20px; height: 20px; margin-right: 20px; border-radius: 10px; background: #57431f; }
 .sveti #lucka { background: #f2a43a; box-shadow: 0 0 20px #f2a43a; }
 .pozor #lucka { background: #ff8a5c; box-shadow: 0 0 20px #ff8a5c; }
+
+/* Schedule: what is on now, below it the shows of the next hour. */
+#spored { position: absolute; left: 0; top: 436px; width: 1920px; height: 236px; }
+#spored div { position: relative; height: 46px; padding: 0 390px 0 270px; font-size: 32px; line-height: 46px; color: #b5a588; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#spored b, #spored em { position: absolute; top: 0; font-weight: 400; font-style: normal; }
+#spored b { left: 102px; color: #b98338; }
+#spored em { right: 96px; color: #8d7c5f; }
+#spored span { color: #dccdae; }
+#spored i { margin-left: 22px; font-style: normal; font-size: 28px; color: #8d7c5f; }
+#spored div:first-child { height: 94px; }
+#spored div:first-child b, #spored div:first-child em { line-height: 54px; }
+#spored div:first-child b { font-size: 38px; color: #f2a43a; }
+#spored div:first-child em { font-size: 32px; color: #b5a588; }
+#spored div:first-child span { display: block; height: 54px; overflow: hidden; text-overflow: ellipsis; font-size: 46px; line-height: 54px; color: #f6ead2; }
+#spored div:first-child i { display: block; height: 36px; margin-left: 0; overflow: hidden; text-overflow: ellipsis; font-size: 30px; line-height: 36px; color: #b5a588; }
 
 #gumbi button { position: absolute; width: 320px; height: 108px; padding: 0 14px 0 62px; border: 0; border-radius: 12px; outline: 0; cursor: pointer; text-align: left;
   font-family: Jost, JostExt, sans-serif; font-size: 32px; line-height: 36px; color: #4a3a28;
@@ -59,9 +74,9 @@ html, body { height: 100%; overflow: hidden; background: #0e0b08; color: #f6ead2
 #porocilo .ne-dela { color: #ff8a5c; }
 
 /* Nobody has touched the remote for a while: only the essentials, dimmed. */
-#ime, #kraj, #ura, #stanje, #skala, #gumbi, #namig, #preizkus { -webkit-transition: opacity 1.2s; transition: opacity 1.2s; }
+#ime, #vrstica, #spored, #ura, #skala, #gumbi, #namig, #preizkus { -webkit-transition: opacity 1.2s; transition: opacity 1.2s; }
 .mirno #gumbi, .mirno #namig, .mirno #preizkus { opacity: 0; }
-.mirno #ime, .mirno #kraj, .mirno #ura, .mirno #stanje, .mirno #skala { opacity: .55; }
+.mirno #ime, .mirno #vrstica, .mirno #spored, .mirno #ura, .mirno #skala { opacity: .55; }
 </style>
 <meta name="robots" content="noindex">
 </head>
@@ -70,8 +85,8 @@ html, body { height: 100%; overflow: hidden; background: #0e0b08; color: #f6ead2
   <div id="skala"><div id="mesta"></div><div id="crtice"></div><div id="kazalec"></div></div>
   <div id="ura"><b></b><span></span></div>
   <div id="ime"></div>
-  <div id="kraj"></div>
-  <div id="stanje"><i id="lucka"></i><span id="besedilo"></span></div>
+  <div id="vrstica"><span id="kraj"></span><span id="stanje"><i id="lucka"></i><span id="besedilo"></span></span></div>
+  <div id="spored"></div>
   <div id="gumbi"></div>
   <div id="namig">Puščice: izbira postaje &nbsp;·&nbsp; OK: vklop in izklop &nbsp;·&nbsp; številke 1–0: postaje</div>
 </div>
@@ -217,7 +232,7 @@ window.POSTAJE = [
   'use strict';
 
   var STATIONS = window.POSTAJE;
-  var START_MS = 30000, ASSUME_MS = 5000, STALL_MS = 30000, PROVEN_MS = 15000, RELEASE_MS = 600, QUIET_MS = 180000;
+  var START_MS = 30000, ASSUME_MS = 5000, STALL_MS = 30000, PROVEN_MS = 15000, RELEASE_MS = 200, QUIET_MS = 180000;
   var TEXTS = {
     iscem: ['', 'Iščem postajo'],
     igra: ['sveti', 'V živo'],
@@ -228,7 +243,8 @@ window.POSTAJE = [
   };
 
   var chosen = 0, playing = -1, state = 'ustavljeno', trouble = '';     // trouble: why the last try failed
-  var tv = window.radioTV = { play: play, stop: stop, stations: STATIONS, onReport: null, onState: null };
+  var tv = window.radioTV = { play: play, stop: stop, stations: STATIONS, sound: null, onReport: null, onState: null };
+  var OLD_TV = /SMART-TV|Tizen/i.test(navigator.userAgent);
 
   function $(id) { return document.getElementById(id); }
   function text(node, value) { if (node.textContent !== value) node.textContent = value; }
@@ -260,6 +276,7 @@ window.POSTAJE = [
       ended: function () { signal('konec', 'konec toka'); }
     };
     for (type in on) a.addEventListener(type, on[type], false);
+    tv.sound = a;
     a.src = url;
     promise = a.play();
     if (promise && promise['catch']) {
@@ -309,14 +326,17 @@ window.POSTAJE = [
 
   var ENGINES = { audio: openAudio, video: openVideo, av: openAv };
 
-  /** Every way to play a station. The one that worked last time comes first. */
+  /** Every way to play a station. The one that worked last time comes first.
+      The 2016 TV refuses some certificates and opens plain addresses about a second sooner: there they come first. */
   function attempts(station) {
-    var list = [], good = load('pot-' + station.id), i, j, order, a;
-    for (i = 0; i < station.tokovi.length; i++) {
-      order = /\.m3u8/.test(station.tokovi[i]) ? ['video', 'audio'] : ['audio'];
+    var list = [], good = load('nacin-' + station.id), urls = [], i, j, order, a;
+    for (i = 0; i < station.tokovi.length; i++) if (OLD_TV && !/^https/.test(station.tokovi[i])) urls.push(station.tokovi[i]);
+    for (i = 0; i < station.tokovi.length; i++) if (urls.indexOf(station.tokovi[i]) < 0) urls.push(station.tokovi[i]);
+    for (i = 0; i < urls.length; i++) {
+      order = /\.m3u8/.test(urls[i]) ? ['video', 'audio'] : ['audio'];
       if (AV) order.unshift('av');
       for (j = 0; j < order.length; j++) {
-        a = { engine: order[j], url: station.tokovi[i] };
+        a = { engine: order[j], url: urls[i] };
         if (a.engine + ' ' + a.url === good) list.unshift(a); else list.push(a);
       }
     }
@@ -368,7 +388,7 @@ window.POSTAJE = [
       /** Seconds until each kind of event first came: shown by the test on the TV. */
       function mark(what) {
         for (var i = 0; i < r.sled.length; i++) if (r.sled[i].split(' ')[0] === what) return;
-        r.sled.push(what + ' ' + Math.round((Date.now() - born) / 1000));
+        r.sled.push(what + ' ' + Math.round((Date.now() - born) / 100) / 10);
       }
       function watch() {
         clearTimeout(timer);
@@ -381,7 +401,7 @@ window.POSTAJE = [
             draw();
           } else {
             if (ticks > 20 && now - tick > STALL_MS) { end('zastoj'); return; } // only a clock that has really run can stop
-            if (!proven && now - heardAt > PROVEN_MS) { proven = true; rounds = 0; save('pot-' + station.id, a.engine + ' ' + a.url); }
+            if (!proven && now - heardAt > PROVEN_MS) { proven = true; rounds = 0; save('nacin-' + station.id, a.engine + ' ' + a.url); }
           }
           watch();
         }, 1000);
@@ -453,15 +473,72 @@ window.POSTAJE = [
   }
 
   /** Local time of the station. The TV has no time zones, but all of Europe changes its clocks at the same moment. */
-  function clock() {
-    var st = STATIONS[playing < 0 ? chosen : playing], now = new Date(), y = now.getUTCFullYear(), t;
+  function local(st, seconds) {
+    var at = new Date(seconds * 1000), y = at.getUTCFullYear(), t;
     function lastSunday(month) { var d = new Date(Date.UTC(y, month + 1, 0, 1)); return d.getTime() - d.getUTCDay() * 86400000; }
-    var summer = now.getTime() >= lastSunday(2) && now.getTime() < lastSunday(9);
-    t = new Date(now.getTime() + (st.zamik + (summer ? 60 : 0)) * 60000);
-    text($('ura').firstChild, two(t.getUTCHours()) + '.' + two(t.getUTCMinutes()));
+    var summer = at.getTime() >= lastSunday(2) + 3600000 && at.getTime() < lastSunday(9) + 3600000;       // at 1:00 UTC
+    t = new Date(at.getTime() + (st.zamik + (summer ? 60 : 0)) * 60000);
+    return two(t.getUTCHours()) + '.' + two(t.getUTCMinutes());
+  }
+  function clock() {
+    var st = STATIONS[playing < 0 ? chosen : playing];
+    text($('ura').firstChild, local(st, Date.now() / 1000));
     text($('ura').lastChild, st.mesto);
+    schedule(st);
   }
   function two(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* --------------------------------------------------------------- schedule */
+  /* spored.json is made by tv/spored.py: {postaje: {id: [[start, end or 0, title, topic], ...]}}, in seconds. */
+  var programme = null, asked = false, rows = [];
+
+  function fetchSchedule() {
+    var x = new XMLHttpRequest(), ok = false;
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      try { if (x.status === 200) { programme = JSON.parse(x.responseText).postaje; ok = true; } } catch (e) { /* broken file: try again */ }
+      asked = true;
+      clock();
+      setTimeout(fetchSchedule, ok ? 1800000 : 60000);
+    };
+    x.open('GET', (/^http/.test(location.protocol) ? '' : 'https://nikskrlec.github.io/') + 'spored.json?' + Math.floor(Date.now() / 600000), true);
+    x.send();
+  }
+
+  function row(i, time, title, topic, when) {
+    text(rows[i][0], time); text(rows[i][1], title); text(rows[i][2], topic); text(rows[i][3], when);
+  }
+  function span(seconds) {
+    var m = Math.max(1, Math.ceil(seconds / 60));
+    return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+  }
+
+  /** What is on now and what starts within an hour; at least one show ahead. */
+  function schedule(st) {
+    var list = programme && programme[st.id], now = Date.now() / 1000, on = null, ahead = [], i;
+    for (i = 0; list && i < list.length; i++) {
+      if (list[i][0] <= now) on = list[i];
+      else if (ahead.length < 3 && (!ahead.length || list[i][0] < now + 3600)) ahead.push(list[i]);
+    }
+    if (on && on[1] && on[1] <= now) on = null;
+    if (on) row(0, 'Zdaj', on[2], on[3], on[1] ? 'še ' + span(on[1] - now) : 'od ' + local(st, on[0]));
+    else if (ahead.length) row(0, 'Zdaj', 'Vmesni program', '', '');
+    else row(0, '', '', !asked ? '' : programme && !list ? 'Ta postaja ne objavlja sporeda.' : 'Spored trenutno ni dosegljiv.', '');
+    for (i = 0; i < 3; i++) {
+      if (ahead[i]) row(i + 1, local(st, ahead[i][0]), ahead[i][2], ahead[i][3], 'čez ' + span(ahead[i][0] - now));
+      else row(i + 1, '', '', '', '');
+    }
+  }
+
+  function buildSchedule() {
+    var i, j, line, cell, tags = ['b', 'span', 'i', 'em'];
+    for (i = 0; i < 4; i++) {
+      line = document.createElement('div');
+      rows.push([]);
+      for (j = 0; j < 4; j++) { cell = document.createElement(tags[j]); line.appendChild(cell); rows[i].push(cell); }
+      $('spored').appendChild(line);
+    }
+  }
 
   function layout() {
     var w = window.innerWidth, h = window.innerHeight, s = Math.min(w / 1920, h / 1080), z = $('zaslon').style;
@@ -516,6 +593,7 @@ window.POSTAJE = [
   }
 
   build();
+  buildSchedule();
   layout();
   window.addEventListener('resize', layout, false);
   document.addEventListener('keydown', key, false);
@@ -523,10 +601,11 @@ window.POSTAJE = [
   setInterval(clock, 5000);
   if (window.tizen) tizenSetup();
   // In the TV's browser the arrows move a pointer instead of the choice.
-  else if (/SMART-TV|Tizen/i.test(navigator.userAgent)) text($('namig'), 'S kazalcem klikni postajo. S ponovnim klikom jo ustaviš.');
+  else if (OLD_TV) text($('namig'), 'S kazalcem klikni postajo. S ponovnim klikom jo ustaviš.');
   for (var i = 0; i < STATIONS.length; i++) if (STATIONS[i].id === load('postaja')) chosen = i;
   awake();
   play(chosen);
+  fetchSchedule();
 })();
 </script>
 <script>
@@ -534,8 +613,8 @@ window.POSTAJE = [
    so one photo tells everything. Started with the small button in the corner. Plain ES5. */
 (function () {
   'use strict';
-  var VERSION = 3,tv = window.radioTV, LISTEN_MS = 7000;
-  var button = document.createElement('button'), sheet = null, rows = [], tries = [], at = 0, wait = null, redraw = null;
+  var VERSION = 4, tv = window.radioTV, LISTEN_MS = 7000;
+  var button = document.createElement('button'), sheet = null, rows = [], tries = [], at = 0, wait = null, redraw = null, quit = null;
 
   button.type = 'button';
   button.id = 'preizkus';
@@ -576,7 +655,28 @@ window.POSTAJE = [
 
   function next() {
     at++;
-    if (at < tv.stations.length) tv.play(at); else finish(false);
+    if (at < tv.stations.length) tv.play(at); else pair();
+  }
+
+  /** Can this TV play two at once? Then the next station could be opened ahead and a change would be instant. */
+  function pair() {
+    var first = tv.sound, second = new Audio(), row = line('Dve postaji hkrati: poskušam …'), a, b;
+    tv.onState = null;
+    second.muted = true;
+    second.volume = 0;
+    second.src = tv.stations[0].tokovi[1];
+    second.play();
+    quit = function () { quit = null; second.pause(); second.removeAttribute('src'); second.load(); };
+    wait = setTimeout(function () {
+      a = first.currentTime; b = second.currentTime;
+      wait = setTimeout(function () {
+        row.textContent = 'Dve postaji hkrati: prva ' + (first.currentTime > a ? 'igra naprej' : 'stoji') + ', druga ' +
+          (second.error ? 'napaka-' + second.error.code : second.currentTime > b ? 'igra' : 'stoji') +
+          ' (' + a.toFixed(1) + ' > ' + first.currentTime.toFixed(1) + ', ' + b.toFixed(1) + ' > ' + second.currentTime.toFixed(1) + ')';
+        quit();
+        finish(false);
+      }, 4000);
+    }, 10000);
   }
 
   /** e.g. "https aac: loadedmetadata 2, igra 14, tece 15" */
@@ -600,6 +700,7 @@ window.POSTAJE = [
     clearTimeout(wait); clearInterval(redraw);
     tv.onReport = tv.onState = null;
     if (closed) {
+      if (quit) quit();
       sheet.parentNode.removeChild(sheet); sheet = null;
       button.textContent = 'Preizkus';
       return;
