@@ -217,8 +217,7 @@ window.POSTAJE = [
   'use strict';
 
   var STATIONS = window.POSTAJE;
-  // A 2016 Samsung gathers sound for well over ten seconds before it starts to play.
-  var START_MS = 45000, STALL_MS = 30000, PROVEN_MS = 15000, RELEASE_MS = 600, QUIET_MS = 180000;
+  var START_MS = 30000, ASSUME_MS = 5000, STALL_MS = 30000, PROVEN_MS = 15000, RELEASE_MS = 600, QUIET_MS = 180000;
   var TEXTS = {
     iscem: ['', 'Iščem postajo'],
     igra: ['sveti', 'V živo'],
@@ -241,26 +240,34 @@ window.POSTAJE = [
      'igra' when playback starts, 'tece' while its clock runs, 'konec' with a reason when it is over. */
   var AV = window.webapis && window.webapis.avplay;       // Samsung's player, only in the installed app
 
+  /** Listen only with addEventListener: the 2016 TV plays, but never calls a.onplaying or a.ontimeupdate. */
   function openElement(a, url, signal) {
-    var last = null, promise, signs = ['loadedmetadata', 'canplay'], i;
-    function sign(e) { signal('znak', e.type); }
-    for (i = 0; i < signs.length; i++) a.addEventListener(signs[i], sign, false);
-    a.onplaying = function () { signal('igra'); };
-    a.onerror = function () { signal('konec', 'napaka ' + (a.error ? a.error.code : '?')); };
-    a.onended = function () { signal('konec', 'konec toka'); };
-    a.ontimeupdate = function () {
-      var t = a.currentTime;
-      if (last !== null && t > last) signal('tece');
-      last = t;
+    var last = null, promise, assume = null, type;
+    var on = {
+      loadedmetadata: function () { signal('znak', 'loadedmetadata'); },
+      canplay: function () {
+        signal('znak', 'canplay');
+        // Sound that a TV does not report is still sound: never cut off a stream that is ready and not paused.
+        if (!assume) assume = setTimeout(function () { if (a.paused) signal('konec', 'klik'); else signal('igra', 'domneva'); }, ASSUME_MS);
+      },
+      playing: function () { clearTimeout(assume); signal('igra'); },
+      timeupdate: function () {
+        var t = a.currentTime;
+        if (last !== null && t > last) { clearTimeout(assume); signal('tece'); }
+        last = t;
+      },
+      error: function () { signal('konec', 'napaka ' + (a.error ? a.error.code : '?')); },
+      ended: function () { signal('konec', 'konec toka'); }
     };
+    for (type in on) a.addEventListener(type, on[type], false);
     a.src = url;
     promise = a.play();
     if (promise && promise['catch']) {
       promise['catch'](function (e) { if (e && e.name === 'NotAllowedError') signal('konec', 'klik'); });
     }
     return function () {
-      for (i = 0; i < signs.length; i++) a.removeEventListener(signs[i], sign, false);
-      a.onplaying = a.onerror = a.onended = a.ontimeupdate = null;
+      clearTimeout(assume);
+      for (type in on) a.removeEventListener(type, on[type], false);
       try { a.pause(); a.removeAttribute('src'); a.load(); } catch (e) { /* already gone */ }
       if (a.parentNode) a.parentNode.removeChild(a);
     };
@@ -336,7 +343,7 @@ window.POSTAJE = [
     if (busy) timer = setTimeout(next, RELEASE_MS); else next();         // a TV has one player and frees it slowly
 
     function next() {
-      var a, r, born = Date.now(), heardAt = 0, tick = 0, proven = false, over = false;
+      var a, r, born = Date.now(), heardAt = 0, tick = 0, ticks = 0, proven = false, over = false;
       if (me !== run) return;
       if (close) { close(); close = null; }
       if (n >= list.length) {
@@ -353,7 +360,7 @@ window.POSTAJE = [
         if (me !== run || over) return;
         if (what === 'konec') { end(detail); return; }
         mark(detail || what);
-        if (what === 'tece') tick = Date.now();
+        if (what === 'tece') { tick = Date.now(); ticks++; }
         if ((what === 'igra' || what === 'tece') && !heardAt) { heardAt = Date.now(); r.igra = true; setState('igra'); }
       });
       watch();
@@ -373,7 +380,7 @@ window.POSTAJE = [
             waited = Math.round((now - born) / 1000);
             draw();
           } else {
-            if (tick && now - tick > STALL_MS) { end('zastoj'); return; }       // some TVs keep the clock of a live stream at 0
+            if (ticks > 20 && now - tick > STALL_MS) { end('zastoj'); return; } // only a clock that has really run can stop
             if (!proven && now - heardAt > PROVEN_MS) { proven = true; rounds = 0; save('pot-' + station.id, a.engine + ' ' + a.url); }
           }
           watch();
@@ -527,7 +534,7 @@ window.POSTAJE = [
    so one photo tells everything. Started with the small button in the corner. Plain ES5. */
 (function () {
   'use strict';
-  var VERSION = 2, tv = window.radioTV, LISTEN_MS = 7000;
+  var VERSION = 3,tv = window.radioTV, LISTEN_MS = 7000;
   var button = document.createElement('button'), sheet = null, rows = [], tries = [], at = 0, wait = null, redraw = null;
 
   button.type = 'button';
