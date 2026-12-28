@@ -50,9 +50,17 @@ html, body { height: 100%; overflow: hidden; background: #0e0b08; color: #f6ead2
 
 #namig { position: absolute; left: 0; bottom: 38px; width: 1920px; text-align: center; font-size: 28px; color: #8d7c5f; }
 
+/* Test on the TV: a small button in the corner and a page of results to photograph. */
+#preizkus { position: absolute; right: 96px; bottom: 28px; z-index: 2; padding: 8px 22px; border: 2px solid #57431f; border-radius: 8px; background: #15100b; color: #8d7c5f; font-family: Jost, JostExt, sans-serif; font-size: 24px; cursor: pointer; }
+#porocilo { position: absolute; left: 0; top: 0; z-index: 1; width: 1920px; height: 1080px; padding: 34px 60px; background: #100c08; font-size: 25px; line-height: 33px; color: #b5a588; }
+#porocilo div { margin-bottom: 10px; }
+#porocilo .naslov { font-size: 34px; line-height: 44px; color: #f2a43a; }
+#porocilo .dela { color: #f6ead2; }
+#porocilo .ne-dela { color: #ff8a5c; }
+
 /* Nobody has touched the remote for a while: only the essentials, dimmed. */
-#ime, #kraj, #ura, #stanje, #skala, #gumbi, #namig { -webkit-transition: opacity 1.2s; transition: opacity 1.2s; }
-.mirno #gumbi, .mirno #namig { opacity: 0; }
+#ime, #kraj, #ura, #stanje, #skala, #gumbi, #namig, #preizkus { -webkit-transition: opacity 1.2s; transition: opacity 1.2s; }
+.mirno #gumbi, .mirno #namig, .mirno #preizkus { opacity: 0; }
 .mirno #ime, .mirno #kraj, .mirno #ura, .mirno #stanje, .mirno #skala { opacity: .55; }
 </style>
 <meta name="robots" content="noindex">
@@ -209,7 +217,8 @@ window.POSTAJE = [
   'use strict';
 
   var STATIONS = window.POSTAJE;
-  var START_MS = 12000, STALL_MS = 12000, QUIET_MS = 180000;
+  // A 2016 Samsung gathers sound for well over ten seconds before it starts to play.
+  var START_MS = 45000, STALL_MS = 30000, PROVEN_MS = 15000, RELEASE_MS = 600, QUIET_MS = 180000;
   var TEXTS = {
     iscem: ['', 'Iščem postajo'],
     igra: ['sveti', 'V živo'],
@@ -228,44 +237,61 @@ window.POSTAJE = [
   function save(key, value) { try { localStorage.setItem('radio-' + key, value); } catch (e) { /* private mode */ } }
 
   /* ------------------------------------------------------------------ sound */
-  /* An engine opens an address and calls progress() while sound advances, or fail(why). */
+  /* An engine opens an address and tells what happens: signal('znak', event) for a sign of life,
+     'igra' when playback starts, 'tece' while its clock runs, 'konec' with a reason when it is over. */
   var AV = window.webapis && window.webapis.avplay;       // Samsung's player, only in the installed app
 
-  function openHtml(url, progress, fail) {
-    var a = new Audio(), last = null, promise;
-    a.onerror = function () { fail('napaka ' + (a.error ? a.error.code : '?')); };
-    a.onended = function () { fail('konec toka'); };
+  function openElement(a, url, signal) {
+    var last = null, promise, signs = ['loadedmetadata', 'canplay'], i;
+    function sign(e) { signal('znak', e.type); }
+    for (i = 0; i < signs.length; i++) a.addEventListener(signs[i], sign, false);
+    a.onplaying = function () { signal('igra'); };
+    a.onerror = function () { signal('konec', 'napaka ' + (a.error ? a.error.code : '?')); };
+    a.onended = function () { signal('konec', 'konec toka'); };
     a.ontimeupdate = function () {
       var t = a.currentTime;
-      if (last !== null && t > last) progress();
+      if (last !== null && t > last) signal('tece');
       last = t;
     };
     a.src = url;
     promise = a.play();
     if (promise && promise['catch']) {
-      promise['catch'](function (e) { if (e && e.name === 'NotAllowedError') fail('klik'); });
+      promise['catch'](function (e) { if (e && e.name === 'NotAllowedError') signal('konec', 'klik'); });
     }
     return function () {
-      a.onerror = a.onended = a.ontimeupdate = null;
+      for (i = 0; i < signs.length; i++) a.removeEventListener(signs[i], sign, false);
+      a.onplaying = a.onerror = a.onended = a.ontimeupdate = null;
       try { a.pause(); a.removeAttribute('src'); a.load(); } catch (e) { /* already gone */ }
+      if (a.parentNode) a.parentNode.removeChild(a);
     };
   }
 
-  function openAv(url, progress, fail) {
+  function openAudio(url, signal) { return openElement(new Audio(), url, signal); }
+
+  /** Some engines play lists (HLS) only in a video element. */
+  function openVideo(url, signal) {
+    var v = document.createElement('video');
+    v.style.cssText = 'position:absolute;left:0;top:0;width:2px;height:2px';
+    document.body.appendChild(v);
+    return openElement(v, url, signal);
+  }
+
+  function openAv(url, signal) {
     var open = true, last = null;
     try {
       AV.open(url);
       AV.setListener({
-        oncurrentplaytime: function (t) { if (last !== null && t > last) progress(); last = t; },
-        onerror: function (e) { fail('avplay ' + e); },
-        onstreamcompleted: function () { fail('konec toka'); }
+        onbufferingstart: function () { signal('znak', 'buffering'); },
+        oncurrentplaytime: function (t) { if (last !== null && t > last) signal('tece'); last = t; },
+        onerror: function (e) { signal('konec', 'avplay ' + e); },
+        onstreamcompleted: function () { signal('konec', 'konec toka'); }
       });
       AV.prepareAsync(function () {
         if (!open) return;
-        try { AV.play(); } catch (e) { fail('avplay ' + e.name); }
-      }, function (e) { fail('avplay ' + (e && e.name)); });
+        try { AV.play(); signal('igra'); } catch (e) { signal('konec', 'avplay ' + e.name); }
+      }, function (e) { signal('konec', 'avplay ' + (e && e.name)); });
     } catch (e) {
-      setTimeout(function () { fail('avplay ' + e.name); }, 0);
+      setTimeout(function () { signal('konec', 'avplay ' + e.name); }, 0);
     }
     return function () {
       open = false;
@@ -274,13 +300,14 @@ window.POSTAJE = [
     };
   }
 
-  var ENGINES = { html: openHtml, av: openAv };
+  var ENGINES = { audio: openAudio, video: openVideo, av: openAv };
 
   /** Every way to play a station. The one that worked last time comes first. */
   function attempts(station) {
     var list = [], good = load('pot-' + station.id), i, j, order, a;
     for (i = 0; i < station.tokovi.length; i++) {
-      order = !AV ? ['html'] : /\.m3u8/.test(station.tokovi[i]) ? ['av', 'html'] : ['html', 'av'];
+      order = /\.m3u8/.test(station.tokovi[i]) ? ['video', 'audio'] : ['audio'];
+      if (AV) order.unshift('av');
       for (j = 0; j < order.length; j++) {
         a = { engine: order[j], url: station.tokovi[i] };
         if (a.engine + ' ' + a.url === good) list.unshift(a); else list.push(a);
@@ -289,7 +316,7 @@ window.POSTAJE = [
     return list;
   }
 
-  var run = 0, close = null, timer = null;                // run: callbacks of an older choice are ignored
+  var waited = 0, run = 0, close = null, timer = null;                // run: callbacks of an older choice are ignored
 
   function silence() {
     run++;
@@ -298,17 +325,18 @@ window.POSTAJE = [
   }
 
   function play(i) {
-    var station = STATIONS[i], list, n = 0, rounds = 0, me;
+    var station = STATIONS[i], list, n = 0, rounds = 0, me, busy = !!close;
     silence();
     me = run;
     chosen = playing = i;
     save('postaja', station.id);
     list = attempts(station);
+    waited = 0;
     setState('iscem');
-    next();
+    if (busy) timer = setTimeout(next, RELEASE_MS); else next();         // a TV has one player and frees it slowly
 
     function next() {
-      var a, heard = false, lastSound, over = false;
+      var a, r, born = Date.now(), heardAt = 0, tick = 0, proven = false, over = false;
       if (me !== run) return;
       if (close) { close(); close = null; }
       if (n >= list.length) {
@@ -318,38 +346,51 @@ window.POSTAJE = [
         return;
       }
       a = list[n++];
-      lastSound = Date.now();
-      close = ENGINES[a.engine](a.url, function () {
+      r = { postaja: station.id, nacin: a.engine, url: a.url, igra: false, razlog: '', sled: [] };
+      waited = 0;
+      if (tv.onReport) tv.onReport(r);
+      close = ENGINES[a.engine](a.url, function (what, detail) {
         if (me !== run || over) return;
-        lastSound = Date.now();
-        if (heard) return;
-        heard = true; rounds = 0;
-        save('pot-' + station.id, a.engine + ' ' + a.url);
-        report(a, true, '');
-        setState('igra');
-      }, end);
+        if (what === 'konec') { end(detail); return; }
+        mark(detail || what);
+        if (what === 'tece') tick = Date.now();
+        if ((what === 'igra' || what === 'tece') && !heardAt) { heardAt = Date.now(); r.igra = true; setState('igra'); }
+      });
       watch();
 
+      /** Seconds until each kind of event first came: shown by the test on the TV. */
+      function mark(what) {
+        for (var i = 0; i < r.sled.length; i++) if (r.sled[i].split(' ')[0] === what) return;
+        r.sled.push(what + ' ' + Math.round((Date.now() - born) / 1000));
+      }
       function watch() {
         clearTimeout(timer);
         timer = setTimeout(function () {
+          var now = Date.now();
           if (me !== run || over) return;
-          if (Date.now() - lastSound > (heard ? STALL_MS : START_MS)) end('ni zvoka'); else watch();
+          if (!heardAt) {
+            if (now - born > START_MS) { end('ni zvoka'); return; }
+            waited = Math.round((now - born) / 1000);
+            draw();
+          } else {
+            if (tick && now - tick > STALL_MS) { end('zastoj'); return; }       // some TVs keep the clock of a live stream at 0
+            if (!proven && now - heardAt > PROVEN_MS) { proven = true; rounds = 0; save('pot-' + station.id, a.engine + ' ' + a.url); }
+          }
+          watch();
         }, 1000);
       }
       function end(why) {
         if (me !== run || over) return;
         over = true;
         clearTimeout(timer);
-        report(a, false, why);
+        if (close) { close(); close = null; }
+        r.igra = false; r.razlog = why;
+        mark(why.replace(/ /g, '-'));
+        trouble = ' (' + why + ')';
         if (why === 'klik') { silence(); setState('klik'); return; }        // the browser wants a key press first
-        if (heard) { n = 0; list = attempts(station); setState('prekinjeno'); timer = setTimeout(next, 2000); }
-        else timer = setTimeout(next, 100);
+        if (proven) { n = 0; list = attempts(station); setState('prekinjeno'); timer = setTimeout(next, 2000); }
+        else { if (heardAt) setState('iscem'); timer = setTimeout(next, RELEASE_MS); }
       }
-    }
-    function report(a, ok, why) {
-      trouble = ok || why === 'klik' ? '' : ' (' + a.engine + ', ' + why + ')';
-      if (tv.onReport) tv.onReport({ postaja: station.id, nacin: a.engine, url: a.url, igra: ok, razlog: why });
     }
   }
 
@@ -394,7 +435,7 @@ window.POSTAJE = [
     var on = playing < 0 ? chosen : playing, st = STATIONS[on], i;
     text($('ime'), st.ime);
     text($('kraj'), st.mesto + ', ' + st.drzava);
-    text($('besedilo'), TEXTS[state][1] + (state === 'ni' ? trouble : ''));
+    text($('besedilo'), state === 'iscem' && waited > 3 ? 'Televizor nabira zvok, ' + waited + ' s' : TEXTS[state][1] + (state === 'ni' ? trouble : ''));
     $('stanje').className = TEXTS[state][0];
     $('kazalec').style.left = place(on) + 'px';
     for (i = 0; i < STATIONS.length; i++) {
@@ -474,9 +515,93 @@ window.POSTAJE = [
   document.addEventListener('mousemove', awake, false);
   setInterval(clock, 5000);
   if (window.tizen) tizenSetup();
+  // In the TV's browser the arrows move a pointer instead of the choice.
+  else if (/SMART-TV|Tizen/i.test(navigator.userAgent)) text($('namig'), 'S kazalcem klikni postajo. S ponovnim klikom jo ustaviš.');
   for (var i = 0; i < STATIONS.length; i++) if (STATIONS[i].id === load('postaja')) chosen = i;
   awake();
-  if (window.PREIZKUS) draw(); else play(chosen);
+  play(chosen);
+})();
+</script>
+<script>
+/* Test on the TV itself: tries all stations and writes on the screen what happened,
+   so one photo tells everything. Started with the small button in the corner. Plain ES5. */
+(function () {
+  'use strict';
+  var VERSION = 2, tv = window.radioTV, LISTEN_MS = 7000;
+  var button = document.createElement('button'), sheet = null, rows = [], tries = [], at = 0, wait = null, redraw = null;
+
+  button.type = 'button';
+  button.id = 'preizkus';
+  button.textContent = 'Preizkus';
+  button.onclick = function () { if (sheet) finish(true); else start(); };
+  document.getElementById('zaslon').appendChild(button);
+
+  function line(text) {
+    var d = document.createElement('div');
+    d.textContent = text;
+    sheet.appendChild(d);
+    return d;
+  }
+
+  function start() {
+    var i, probe = new Audio(), agent = navigator.userAgent;
+    sheet = document.createElement('div');
+    sheet.id = 'porocilo';
+    document.getElementById('zaslon').appendChild(sheet);
+    button.textContent = 'Zapri';
+    line('Preizkus postaj (različica ' + VERSION + '). Traja nekaj minut. Na koncu fotografiraj zaslon.').className = 'naslov';
+    line(agent.replace(/^Mozilla\/5\.0 /, '').slice(0, 130));
+    line('mp3: ' + (probe.canPlayType('audio/mpeg') || 'ne') + ', aac: ' + (probe.canPlayType('audio/aac') || 'ne') +
+      ', hls: ' + (document.createElement('video').canPlayType('application/vnd.apple.mpegurl') || 'ne') + ', okno: ' + window.innerWidth + ' x ' + window.innerHeight);
+    rows = []; tries = [];
+    for (i = 0; i < tv.stations.length; i++) { rows.push(line('')); tries.push([]); }
+    at = 0;
+    tv.onReport = function (r) { tries[at].push(r); };
+    tv.onState = function (state, i) {
+      if (i !== at) return;
+      clearTimeout(wait);
+      if (state === 'igra') wait = setTimeout(next, LISTEN_MS);
+      else if (state === 'ni') wait = setTimeout(next, 10);
+    };
+    redraw = setInterval(draw, 500);
+    tv.play(0);
+  }
+
+  function next() {
+    at++;
+    if (at < tv.stations.length) tv.play(at); else finish(false);
+  }
+
+  /** e.g. "https aac: loadedmetadata 2, igra 14, tece 15" */
+  function describe(r) {
+    var end = /\.(mp3|aac|m3u8)/.exec(r.url);
+    return r.url.split(':')[0] + ' ' + (end ? end[1] : 'tok') + (r.nacin === 'audio' ? '' : ' ' + r.nacin) + ': ' +
+      r.sled.join(', ').replace('loadedmetadata', 'meta');
+  }
+
+  function draw() {
+    for (var i = 0; i < rows.length; i++) {
+      var list = tries[i], good = list.length && list[list.length - 1].igra, parts = [];
+      for (var j = 0; j < list.length; j++) parts.push(describe(list[j]));
+      rows[i].className = good ? 'dela' : i < at ? 'ne-dela' : '';
+      rows[i].textContent = (i + 1) + ' ' + tv.stations[i].ime + (i > at || !list.length ? '' : good ? ' – IGRA' : i < at ? ' – NE IGRA' : ' …') + (parts.length ? ' | ' + parts.join(' | ') : '');
+    }
+  }
+
+  function finish(closed) {
+    var i, good = 0;
+    clearTimeout(wait); clearInterval(redraw);
+    tv.onReport = tv.onState = null;
+    if (closed) {
+      sheet.parentNode.removeChild(sheet); sheet = null;
+      button.textContent = 'Preizkus';
+      return;
+    }
+    at = tv.stations.length;
+    draw();
+    for (i = 0; i < tries.length; i++) if (tries[i].length && tries[i][tries[i].length - 1].igra) good++;
+    sheet.firstChild.textContent = 'Preizkus končan (različica ' + VERSION + '): igra ' + good + ' od ' + tries.length + ' postaj. Fotografiraj zaslon.';
+  }
 })();
 </script>
 </body>
